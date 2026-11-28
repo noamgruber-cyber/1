@@ -5,6 +5,7 @@
     ARROW_G: 7,         // arrow gravity (low = slow, floaty arcs like the reference)
     DT: 1 / 120,        // fixed physics step
     VIEW_H: 10,         // visible world height in metres (a character is ~25% of the screen)
+    MIN_VIEW_W: 17,     // minimum visible world width in metres (narrow windows letterbox instead)
     Y_MIN: -0.5,        // world y at bottom of the screen
     TOWER_TOP: 2.6,     // top of the player's tower (~31% up the screen)
     TOWER_X0: 2.2,      // tower = 3 columns of stone, floating in from the left edge

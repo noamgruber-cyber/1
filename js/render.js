@@ -491,7 +491,7 @@
       const hp = rig.head.getPosition();
       if (e.state === 'draw' && !e.frozen) {
         const k = clamp(e.drawT / e.drawDur, 0, 1), pulse = 1 + 0.14 * Math.sin(this.time * 20) * k;
-        ctx.save(); ctx.translate(hp.x, hp.y + 1.05); ctx.scale(pulse * 1.1, pulse * 1.1);
+        ctx.save(); ctx.translate(hp.x, hp.y + 1.4); ctx.scale(pulse * 1.1, pulse * 1.1);
         ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.moveTo(0, 0.38); ctx.lineTo(0.36, -0.25); ctx.lineTo(-0.36, -0.25); ctx.closePath(); ctx.fill();
         ctx.fillStyle = mix('#F4D03F', '#E74C3C', k); ctx.beginPath(); ctx.moveTo(0, 0.33); ctx.lineTo(0.31, -0.21); ctx.lineTo(-0.31, -0.21); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#222'; ctx.fillRect(-0.035, -0.04, 0.07, 0.22); ctx.beginPath(); ctx.arc(0, -0.12, 0.04, 0, 6.3); ctx.fill();
@@ -556,7 +556,7 @@
   Game.drawAimUi = function (ctx) {
     const p = this.player, a = p.aimState;
     if (!a.active || !p.alive) return;
-    const R = Math.max(18, this.H * 0.05), c = a.charge;
+    const R = Math.max(18, this.GH * 0.05), c = a.charge;
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(a.ax, a.ay); ctx.lineTo(a.x, a.y); ctx.stroke();
@@ -580,8 +580,8 @@
     // fit the demo into the gap between the archer and the target, whatever the aspect ratio
     const e0 = this.enemies[0], tx = e0 && e0.rig.b.head ? e0.rig.head.getPosition().x : this.viewW * 0.7;
     const gl = this.sx(C.PLAYER_X + 1.1), gr = this.sx(tx - 0.9);
-    const f = Math.max(10, Math.min(H * 0.045, (gr - gl) / 8.2)), big = Math.max(17, H * 0.058);
-    const ax = gl + 3.3 * f, ay = this.sy(C.TOWER_TOP + 2.3), ty = Math.max(H * 0.2, this.sy(C.TOWER_TOP + 4.4));
+    const GH = this.GH, f = Math.max(10, Math.min(GH * 0.045, (gr - gl) / 8.2)), big = Math.max(17, GH * 0.058);
+    const ax = gl + 3.3 * f, ay = this.sy(C.TOWER_TOP + 2.3), ty = Math.max(H - GH * 0.8, this.sy(C.TOWER_TOP + 4.4));
     const cx = (this.sx(C.PLAYER_X) + this.sx(tx)) / 2;
     if (menuDemo) {
       if (!a.active) { this.drawHandDemo(ctx, ax, ay, f); this.label(ctx, 'DRAG BACK & RELEASE TO SHOOT', ax, ty, big * 0.8); }
@@ -618,8 +618,8 @@
     for (const m of this.msgs) {
       const k = m.t / m.max, e = k > 0.85 ? (1 - k) / 0.15 : k < 0.25 ? k / 0.25 : 1;
       ctx.globalAlpha = clamp(e, 0, 1);
-      const f = Math.max(20, H * 0.1 * (m.size || 1)) * (1.1 - 0.1 * clamp(e, 0, 1));
-      this.label(ctx, m.text, W / 2, H * 0.32, f);
+      const f = Math.max(20, this.GH * 0.1 * (m.size || 1)) * (1.1 - 0.1 * clamp(e, 0, 1));
+      this.label(ctx, m.text, W / 2, H - this.GH * 0.68, f);
     }
     ctx.globalAlpha = 1;
     // damage vignette

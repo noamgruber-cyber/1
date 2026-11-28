@@ -56,10 +56,14 @@
     this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr);
     this.canvas.style.width = W + 'px'; this.canvas.style.height = H + 'px';
     this.dpr = dpr; this.W = W; this.H = H;
-    this.S = H / C.VIEW_H;
     let pad = 0;
     if (this.probe) pad = parseFloat(getComputedStyle(this.probe).paddingLeft) || 0;
     this.padL = pad;
+    // the battlefield needs ~17 m of width: in narrow / tall windows the world shrinks and sits at the bottom
+    // (sky above) instead of pushing the enemies off the right edge
+    this.S = Math.min(H / C.VIEW_H, (W - pad) / C.MIN_VIEW_W);
+    this.GH = this.S * C.VIEW_H;           // battlefield height in px (== H unless letterboxed)
+    document.documentElement.style.setProperty('--gh', (this.GH / 100).toFixed(2) + 'px');
     this.viewW = (W - pad) / this.S;       // visible width in metres
     if (this.world && this.state === 'menu') this.layoutMenuScene();
   };
