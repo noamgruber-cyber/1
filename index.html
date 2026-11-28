@@ -4,39 +4,79 @@
 <meta charset="utf-8">
 <title>Ragdoll Archery Defense</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#333333">
+<meta name="theme-color" content="#2b2b2b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Archery">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body data-state="menu">
+<body data-state="menu" data-rail="right">
 <div id="safe-probe"></div>
 <canvas id="game"></canvas>
 
-<!-- in-game HUD / top bar (shared with the menu) -->
+<!-- top bar (menu + run) -->
 <div id="hud">
   <div id="top-left">
-    <div class="skullrow"><span id="skull-ico"></span><b id="skull-n">0</b></div>
-    <button id="ad-btn" aria-label="Watch ad for skulls"></button>
+    <div class="skullrow" id="skulls"><span class="ico"></span><b id="skull-n">0</b></div>
+    <button id="ad-btn" class="menu-only" aria-label="Watch an ad for free skulls"></button>
+  </div>
+  <div id="top-center" class="menu-only">
+    <div class="logo">RAGDOLL ARCHERY</div>
+    <div id="best"></div>
   </div>
   <div id="top-right">
-    <div id="season" class="menu-only"></div>
-    <div id="score"></div>
-    <div id="wave" class="run-only"></div>
+    <div class="tr-stack">
+      <div id="wave" class="run-only"></div>
+      <div id="season" title="Kills this season">
+        <span id="season-t"></span>
+        <span class="sbar"><i id="season-fill"></i></span>
+        <span id="season-n"></span>
+      </div>
+    </div>
+    <button id="pause-btn" class="run-only" aria-label="Pause"></button>
   </div>
-  <button id="pause-btn" class="run-only" aria-label="Pause">||</button>
+  <button id="tut-skip" aria-label="Skip tutorial">SKIP TUTORIAL</button>
 </div>
 
-<!-- main menu / upgrade hub: the left third is left empty so the live CONTROL AREA stays playable -->
-<div id="menu">
-  <div id="col-center" class="col"></div>
-  <div id="col-right" class="col"></div>
+<!-- in-run thumb controls -->
+<div id="rail" class="run-only">
+  <div id="slots"></div>
+  <button id="jump-btn" aria-label="Jump"><b>JUMP</b><small>5 <i class="bolt"></i></small></button>
 </div>
 
+<!-- home screen menu bar -->
+<nav id="menubar" class="menu-only">
+  <button class="mb icon" id="mb-leaders" aria-label="Leaderboard"></button>
+  <button class="mb icon" id="mb-settings" aria-label="Settings"></button>
+  <button class="mb" data-tab="shop" id="mb-shop"><span class="mi"></span>SHOP</button>
+  <button class="mb" data-tab="arrows" id="mb-arrows"><span class="mi"></span>ARROWS<i class="badge"></i></button>
+  <button class="mb" data-tab="upgrades" id="mb-upgrades"><span class="mi"></span>UPGRADES<i class="badge"></i></button>
+  <button class="mb play" id="play-btn"><span class="mi"></span>PLAY</button>
+</nav>
+
+<!-- slide-in drawer: upgrades / arrows / shop -->
+<aside id="drawer" aria-hidden="true">
+  <header>
+    <div class="tabs" role="tablist">
+      <button data-tab="upgrades">UPGRADES<i class="badge"></i></button>
+      <button data-tab="arrows">ARROWS<i class="badge"></i></button>
+      <button data-tab="shop">SHOP</button>
+    </div>
+    <div class="dskulls"></div>
+    <button class="x" id="drawer-x" aria-label="Close">×</button>
+  </header>
+  <div id="drawer-body"></div>
+</aside>
+
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="modal"></div>
-<div id="rotate"><div>ROTATE YOUR DEVICE<br><small>this game is played in landscape</small></div></div>
+<div id="rotate"><div><span class="rot-ico"></span>ROTATE YOUR DEVICE<br><small>this game is played in landscape</small></div></div>
 
 <script src="vendor/planck.min.js"></script>
 <script src="js/util.js"></script>

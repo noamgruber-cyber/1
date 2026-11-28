@@ -3,6 +3,9 @@
   const pl = planck, V = pl.Vec2;
   const { C, clamp, lerp, rand, randi, pick } = G;
 
+  // short vibration on supporting devices (respects the HAPTICS setting)
+  G.buzz = (pattern) => { try { if (G.Save.d.settings.haptics && navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* unsupported */ } };
+
   const Game = (G.Game = {
     state: 'menu',        // menu | run | between | dying | over
     paused: false,
@@ -74,7 +77,8 @@
     this.corpses = []; this.balloonsFx = [];
     this.player = null;
     this.state = 'menu'; this.timeScale = 1; this.shake = 0;
-    this.run = { kills: 0, wave: 1, skulls: 0, startSkulls: G.Save.d.skulls };
+    this.run = { kills: 0, wave: 1, skulls: 0, headshots: 0, startSkulls: G.Save.d.skulls };
+    this.tutorial = null; this.threat = 0; this.staFlash = 0;
     this.wave = 1; this.waveTimer = 0; this.spawnDelay = 0;
     this.appleTimer = rand(4, 8);
     this.msgs = [];
@@ -110,7 +114,7 @@
     if (this.player) this.player.destroy();
     this.player = new G.Rig(this, { team: 'p', isPlayer: true, dir: 1, pose: 'stand', x: C.PLAYER_X, surfaceY: C.TOWER_TOP, hp: st.maxHp, armor, bowColor: skin.color });
     const p = this.player;
-    p.sta = st.maxSta; p.lives = st.lives; p.regenDelay = 0;
+    p.sta = st.maxSta; p.lives = st.lives; p.regenDelay = 0; p.hpLag = p.hp;
     p.aimState = { active: false, pid: null, ax: 0, ay: 0, x: 0, y: 0, phi: 0.35, charge: 0, drawing: false };
     p.jumpCd = 0;
     this.slot = 0;
@@ -123,10 +127,15 @@
     this.slots = G.Save.activeSlots();
     if (this.slot >= this.slots.length) this.slot = 0;
     this.player.arrowType = this.slots[this.slot];
+    if (G.UI && G.UI.ready) G.UI.buildSlots();
   };
   Game.selectSlot = function (i) {
-    if (i < 0 || i >= this.slots.length) return;
-    this.slot = i; this.player.arrowType = this.slots[i]; G.Audio.click();
+    if (i < 0 || i >= this.slots.length || i === this.slot) return;
+    this.slot = i; this.player.arrowType = this.slots[i]; G.Audio.click(); G.buzz(8);
+    const h = this.player.head.getPosition();
+    this.popups = this.popups.filter((q) => !q.slot);
+    this.popups.push({ x: h.x, y: h.y + 0.9, text: G.ARROW_BY_ID[this.slots[i]].name, t: 0.9, max: 0.9, size: 0.8, slot: true });
+    if (G.UI && G.UI.ready) G.UI.syncSlotActive();
   };
 
   // menu: one target dummy enemy next to the menu column
@@ -135,7 +144,7 @@
     for (const e of this.enemies) this.removeEnemy(e);
     this.enemies.length = 0;
     const L = G.LAYOUTS[0];
-    this.spawnEnemy('plain', L, this.viewW * 0.7, 2.4, { frozen: true, grace: 0 });
+    this.spawnEnemy('plain', L, this.viewW * 0.7, 2.9, { frozen: true, grace: 0 });
   };
 
   /* ------------------------------------------------------------ platforms & enemies */
@@ -233,23 +242,58 @@
       if (layout.id === 'stairs' && s.ay < 1.8) layout = G.LAYOUTS[0];
       this.spawnEnemy(type, layout, s.ax, s.ay, { grace: rand(0.9, 1.7) + i * 0.8 });
     });
-    if (n % 5 === 0) { this.banner('WAVE ' + n); G.Audio.wave(); }
+    this.banner('WAVE ' + n, n % 5 === 0 ? 1.15 : 0.8);
+    if (n % 5 === 0) G.Audio.wave();
   };
 
-  Game.banner = function (text) { this.msgs.push({ text, t: 2.2, max: 2.2 }); };
+  Game.banner = function (text, size) { this.msgs = this.msgs.filter((m) => m.t < m.max * 0.5); this.msgs.push({ text, t: 2, max: 2, size: size || 1 }); };
+
+  // one-time contextual tip (remembered in the save)
+  Game.tip = function (id, html) {
+    const S = G.Save.d;
+    if (S.tips[id] || this.tutorial) return;
+    S.tips[id] = 1; G.Save.save();
+    G.UI.toast(html, { dur: 4, queue: true });
+  };
 
   /* ------------------------------------------------------------ run flow */
-  Game.startRun = function () {
+  // how: 'play' (PLAY button) or 'shot' (fired at the target from the home screen)
+  Game.startRun = function (how) {
     if (this.state !== 'menu') return;
     this.state = 'run';
     this.run.startSkulls = G.Save.d.skulls;
-    for (const e of this.enemies) { e.frozen = false; e.timer = rand(1.8, 3); }
+    G.UI.closeDrawer();
+    if (!G.Save.d.tutorialDone) {
+      // first run: wave 1 is a target dummy that never shoots back, with coaching on screen
+      this.tutorial = { step: how === 'shot' ? 'hit' : 'draw', misses: 0, msg: null, bodyHits: 0 };
+    } else {
+      for (const e of this.enemies) { e.frozen = false; e.timer = rand(1.8, 3); }
+      this.banner('WAVE 1', 0.8);
+      if (this.slots.length > 1) this.tip('slots', 'Tap the arrow buttons by JUMP (or keys <em>1–' + this.slots.length + '</em>) to switch arrows');
+    }
     G.UI.onRunStart();
-    this.banner('WAVE 1');
+  };
+
+  Game.finishTutorial = function (skipped) {
+    if (!this.tutorial) return;
+    this.tutorial = null;
+    G.Save.d.tutorialDone = true; G.Save.save();
+    for (const e of this.enemies) { e.frozen = false; e.timer = rand(1.8, 3); }
+    if (skipped) G.UI.toast('Tutorial skipped — enemies shoot back now!');
+    else { this.banner('NICE SHOT!', 1); G.UI.toast('Now they shoot back. Survive the waves!', { dur: 3 }); }
+  };
+  Game.skipTutorial = function () { this.finishTutorial(true); };
+
+  Game.quitRun = function () {
+    if (this.state === 'over') return;
+    if (this.player.alive) this.state = 'over';
+    this.timeScale = 1;
+    this.endRun();
   };
 
   Game.endRun = function () {
     const S = G.Save.d;
+    const newBest = this.run.wave > S.bestWave && S.bestWave > 0;
     S.bestWave = Math.max(S.bestWave, this.run.wave);
     if (this.run.kills > 0) {
       S.leaders.push({ kills: this.run.kills, wave: this.run.wave, t: Date.now() });
@@ -257,7 +301,7 @@
       S.leaders.length = Math.min(S.leaders.length, 10);
     }
     G.Save.save();
-    G.UI.onGameOver(this.run);
+    G.UI.onGameOver(this.run, { newBest });
   };
 
   Game.toMenu = function () {
@@ -289,11 +333,13 @@
     this.addSkulls(C.KILL_SKULLS, p.x, p.y + 1.2);
     G.UI.updateHud();
     this.timeScale = 0.35; this.slowT = 0.12;
+    G.buzz([18, 40, 18]);
+    if (this.tutorial) this.finishTutorial(false);
     for (const b of rig.balloons) this.popBalloon(rig, b);
     rig.balloons.length = 0;
     this.corpses.push({ rig, t: 9, e });
     this.enemies = this.enemies.filter((x) => x !== e);
-    if (this.state === 'menu') this.startRun();
+    if (this.state === 'menu') this.startRun('shot');
   };
 
   Game.playerDied = function () {
@@ -306,16 +352,16 @@
       return;
     }
     if (this.state === 'dying' || this.state === 'over') return;
-    this.state = 'dying'; this.dyingT = 2.2; this.timeScale = 0.4;
+    this.state = 'dying'; this.dyingT = 0.9; this.timeScale = 0.4;   // ~2.2 s of real-time slow motion
     p.die(); p.aimState.active = false;
-    G.Audio.die();
+    G.Audio.die(); G.buzz(120);
     this.shake = 0.6;
   };
 
   /* ------------------------------------------------------------ player controller */
   Game.jump = function () {
     const p = this.player;
-    if (!p.alive || p.jumpCd > 0 || p.sta < 5) { if (p.alive && p.sta < 5) G.Audio.deny(); return; }
+    if (!p.alive || p.jumpCd > 0 || p.sta < 5) { if (p.alive && p.sta < 5) { G.Audio.deny(); this.noStamina(); } return; }
     p.sta -= 5; p.jumpCd = 0.55; p.regenDelay = 0.4;
     for (const n of G.RIG.PARTS) { const b = p.b[n], v = b.getLinearVelocity(); b.setLinearVelocity(V(v.x, Math.max(v.y, 8.5))); }
     G.Audio.jump();
@@ -332,14 +378,23 @@
     const type = G.ARROW_BY_ID[p.arrowType] || G.ARROWS[0];
     if (a.active) {
       const target = a.target || 0;
+      a.starved = false;
       if (target > a.charge) {
         const room = p.sta / (10 * type.sta);                 // stamina limits how far you can pull
         const inc = Math.min(target - a.charge, st.pullRate * dt, Math.max(0, room));
         a.charge += inc; p.sta -= inc * 10 * type.sta;
         if (inc > 0 && !a.drawing) { a.drawing = true; G.Audio.draw(); }
+        if (room <= 0.001 && target - a.charge > 0.05) a.starved = true;
       } else a.charge = target;
+      if (a.charge >= 0.995 && !a.full) { a.full = true; G.buzz(10); }
+      else if (a.charge < 0.95) a.full = false;
       p.regenDelay = 0.5;
+      const tut = this.tutorial;
+      if (tut && tut.step === 'draw' && a.charge > 0.3) tut.step = 'release';
     } else a.charge = 0;
+    // the "recent damage" chunk of the HP bar drains after the hit
+    if (p.hp < p.hpLag) p.hpLag = Math.max(p.hp, p.hpLag - dt * Math.max(25, (p.hpLag - p.hp) * 2.5)); else p.hpLag = p.hp;
+    if (p.sta < 12 && this.state === 'run') this.tip('stamina', 'Out of stamina? It refills when you stop drawing — or shoot a <em>green apple</em>');
     p.sta = clamp(p.sta, 0, st.maxSta);
     if (!a.active) {
       p.regenDelay -= dt;
@@ -353,22 +408,29 @@
   // player launch speed for a given draw (0..1)
   Game.arrowSpeed = function (charge) { return lerp(5, 14.5, Math.pow(Math.max(0, charge), 0.8)); };
 
-  Game.controlFrac = function () { return this.state === 'menu' ? C.CONTROL_FRAC : 0.5; };
+  Game.noStamina = function () {
+    this.staFlash = 1;
+    const h = this.player.head.getPosition();
+    if (!this.popups.some((q) => q.nosta)) this.popups.push({ x: h.x, y: h.y + 0.8, text: 'NO STAMINA', t: 0.9, max: 0.9, size: 0.7, color: '#5DADE2', nosta: true });
+  };
+
+  Game.fullDraw = function () { return Math.max(70, this.H * 0.24); };  // drag this far (px) for a full draw
 
   Game.beginAim = function (pid, x, y) {
     const a = this.player.aimState;
     if (!this.player.alive || this.modal) return;
-    if (this.player.sta < 4) G.Audio.deny();
-    a.active = true; a.pid = pid; a.ax = x; a.ay = y; a.x = x; a.y = y; a.charge = 0; a.target = 0; a.drawing = false;
+    if (this.player.sta < 4) { G.Audio.deny(); this.noStamina(); }
+    a.active = true; a.pid = pid; a.ax = x; a.ay = y; a.x = x; a.y = y; a.charge = 0; a.target = 0; a.drawing = false; a.full = false; a.starved = false;
   };
   Game.moveAim = function (x, y) {
     const a = this.player.aimState; a.x = x; a.y = y;
-    const full = this.H * 0.24;            // drag this far for a full draw
-    let dx = a.ax - x, dy = y - a.ay;
+    const full = this.fullDraw();
+    const sgn = G.Save.d.settings.aimMode === 'push' ? -1 : 1;   // pull back (slingshot) or push towards the target
+    let dx = sgn * (a.ax - x), dy = sgn * (y - a.ay);
     const len = Math.hypot(dx, dy);
     if (len > full) {                      // past full draw the touch point trails the finger
       const k = (len - full) / len;
-      a.ax -= dx * k; a.ay += dy * k; dx = a.ax - x; dy = y - a.ay;
+      a.ax -= sgn * dx * k; a.ay += sgn * dy * k; dx = sgn * (a.ax - x); dy = sgn * (y - a.ay);
     }
     a.target = clamp(Math.hypot(dx, dy) / full, 0, 1);
     if (Math.hypot(dx, dy) > 8) {
@@ -380,8 +442,11 @@
     const p = this.player, a = p.aimState;
     if (!a.active) return;
     a.active = false;
-    if (a.charge >= 0.08 && p.alive) this.playerFire(a.charge);
-    a.charge = 0; a.target = 0; a.drawing = false;
+    const fired = a.charge >= 0.08 && p.alive;
+    if (fired) this.playerFire(a.charge);
+    const tut = this.tutorial;
+    if (tut) { if (fired) { if (tut.step !== 'hit') tut.step = 'hit'; } else if (tut.step === 'release') tut.step = 'draw'; }
+    a.charge = 0; a.target = 0; a.drawing = false; a.full = false;
   };
 
   /* ------------------------------------------------------------ enemy AI */
@@ -415,6 +480,7 @@
       e.timer -= dt;
       if (e.timer <= 0 && e.spawnT >= 0.5) {
         e.state = 'draw'; e.drawT = 0; e.drawDur = ws.drawDur * rand(0.9, 1.2);
+        this.tip('jump', '<em>!</em> means an enemy is drawing — tap <em>JUMP</em> to dodge (costs 5 stamina)');
         e.speed = rand(ws.speed[0], ws.speed[1]);
         e.aimTarget = Math.random() < 0.3 ? 'head' : 'torso';
       }
@@ -440,6 +506,7 @@
     if (this.state === 'run') {
       if (this.enemies.length === 0 && this.spawnDelay <= 0) {
         this.spawnDelay = 2.6; this.state = 'between';
+        if (!this.msgs.length) this.banner('WAVE ' + this.wave + ' CLEARED', 0.6);
       }
     } else if (this.state === 'between') {
       this.spawnDelay -= dt;
@@ -460,6 +527,7 @@
         const type = r < 0.45 ? 'red' : r < 0.85 ? 'green' : 'gold';
         const x = rand(C.TOWER_X1 + 2, this.viewW * 0.6);
         this.apples.push({ x, y: rand(3.6, 7.6), y0: 0, type, t: 0, ph: rand(0, 6.28), vx: rand(-0.5, 0.3), life: 16 });
+        if (this.state !== 'menu') this.tip('apple', 'Shoot apples: <em style="color:#E74C3C">red</em> heals, <em style="color:#58D68D">green</em> restores stamina, <em>gold</em> does both');
       }
     }
   };
@@ -486,6 +554,10 @@
     this.updateFx(rdt);
     this.shake = Math.max(0, this.shake - rdt * 1.5);
     this.hitFlash = Math.max(0, this.hitFlash - rdt * 2.2);
+    this.staFlash = Math.max(0, this.staFlash - rdt * 2.5);
+    if (this.tutorial && this.tutorial.msg) { this.tutorial.msg.t -= rdt; if (this.tutorial.msg.t <= 0) this.tutorial.msg = null; }
+    this.updateThreat();
+    G.UI.tick();
     this.player.update2 && this.player.update2(rdt);
     // housekeeping: corpses, falling blocks, debris
     for (let i = this.corpses.length - 1; i >= 0; i--) {
@@ -509,17 +581,27 @@
     for (const r of rigs) {
       if (!r.alive) continue;
       if (r.poison) {
-        r.poison.t -= dt; this.damage(r, r.poison.dps * dt, { dot: true });
+        r.poison.t -= dt; this.damage(r, r.poison.dps * dt, { dot: true }); this.dotNumber(r, r.poison.dps * dt, dt, '#58D68D');
         if (Math.random() < dt * 14) { const p = r.torso.getPosition(); this.addPart(p.x + rand(-.2, .2), p.y + rand(-.3, .5), rand(-.3, .3), rand(.5, 1.4), rand(.4, .8), rand(.04, .08), '#58D68D', 'dot', -1); }
         if (r.poison.t <= 0) r.poison = null;
       }
       if (r.burn) {
-        r.burn.t -= dt; this.damage(r, r.burn.dps * dt, { dot: true });
+        r.burn.t -= dt; this.damage(r, r.burn.dps * dt, { dot: true }); this.dotNumber(r, r.burn.dps * dt, dt, '#F5B041');
         for (let i = 0; i < 2; i++) if (Math.random() < dt * 40) { const n = pick(G.RIG.PARTS), p = r.b[n].getPosition(); this.addPart(p.x + rand(-.1, .1), p.y + rand(-.1, .1), rand(-.4, .4), rand(1, 2.4), rand(.3, .6), rand(.05, .1), pick(['#E67E22', '#F5B041', '#E74C3C']), 'ember', -1); }
         if (r.burn.t <= 0) r.burn = null;
       }
       if (r.isPlayer && r.alive && !r.invuln && r.hp <= 0) this.killRig(r);
     }
+  };
+
+  // damage-over-time ticks are summed and shown as one number every ~0.6 s
+  Game.dotNumber = function (r, amt, dt, color) {
+    r.dotAcc = (r.dotAcc || 0) + amt;
+    r.dotClock = (r.dotClock || 0) + dt;
+    if (r.dotClock < 0.6 || r.dotAcc < 1 || !r.b.head) return;
+    const h = r.head.getPosition();
+    this.popups.push({ x: h.x + rand(-0.3, 0.3), y: h.y + 0.6, text: '-' + Math.round(r.dotAcc), t: 0.7, max: 0.7, size: 0.6, color });
+    r.dotAcc = 0; r.dotClock = 0;
   };
 
   Game.popBalloon = function (rig, bl) {
@@ -530,4 +612,23 @@
   };
 
   Game.aura = function (t, kind) { this.auras.push({ t: 0, max: 1.3, kind }); };
+
+  // is an enemy arrow on course to hit the player? drives the pulsing JUMP button (0 = no, ->1 = imminent)
+  Game.updateThreat = function () {
+    let threat = 0;
+    const p = this.player;
+    if (p.alive && this.state !== 'menu') {
+      const hd = p.head.getPosition(), tp = p.torso.getPosition(), pv = p.pos(), step = 0.03;
+      for (const a of this.arrows) {
+        if (a.team !== 'e' || !a.alive) continue;
+        let x = a.x, y = a.y, vx = a.vx, vy = a.vy;
+        for (let t = 0; t < 1.4; t += step) {
+          vy -= C.ARROW_G * step; x += vx * step; y += vy * step;
+          if (x < tp.x - 0.7 || y < C.Y_MIN) break;
+          if (Math.abs(x - tp.x) < 0.45 && y > pv.y - 0.95 && y < hd.y + 0.4) { threat = Math.max(threat, 1 - t / 1.4); break; }
+        }
+      }
+    }
+    this.threat = threat;
+  };
 })(window.G);

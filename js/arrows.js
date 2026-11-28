@@ -20,7 +20,7 @@
   Game.playerFire = function (charge) {
     const p = this.player, st = this.stats;
     const type = G.ARROW_BY_ID[p.arrowType] || G.ARROWS[0];
-    if (this.state === 'menu') this.startRun();
+    if (this.state === 'menu') this.startRun('shot');
     const speed = this.arrowSpeed(charge);
     const dmg = st.dmg * type.dmg * lerp(0.55, 1.15, charge);
     p.sta = Math.max(0, p.sta - 4 * type.sta);
@@ -33,7 +33,7 @@
         this.fireArrow({ team: 'p', type: 'minigun', x: ox, y: oy + (i - 3) * 0.04, phi: ph, speed: speed * rand(0.95, 1.05), dmg, owner: p, mini: true });
       }
     } else this.fireArrow({ team: 'p', type: type.id, x: ox, y: oy, phi, speed, dmg, owner: p });
-    G.Audio.release(type.id);
+    G.Audio.release(type.id); G.buzz(12);
     p.regenDelay = 0.45;
     this.shake = Math.max(this.shake, 0.05 + 0.05 * charge);
     // recoil
@@ -50,9 +50,13 @@
     const arr = this.arrows;
     for (let i = arr.length - 1; i >= 0; i--) {
       const a = arr[i];
-      if (!a.alive) { arr.splice(i, 1); continue; }
+      if (!a.alive) { if (this.tutorial && a.team === 'p' && !a.mini) this.tutorialArrowEnd(a); arr.splice(i, 1); continue; }
       a.px = a.x; a.py = a.y;
       a.vy -= C.ARROW_G * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.age += dt; a.tick++;
+      if (this.tutorial && a.team === 'p' && a.crossY === undefined && this.enemies[0]) {
+        const tx = this.enemies[0].rig.head.getPosition().x;
+        if (a.px < tx && a.x >= tx) a.crossY = a.py + (a.y - a.py) * ((tx - a.px) / (a.x - a.px));
+      }
       if (a.tick % 2 === 0) { a.trail.push(a.x, a.y); if (a.trail.length > 14) a.trail.splice(0, 2); }
       if (a.y < C.Y_MIN - 8 || a.x > this.viewW + 14 || a.x < -14 || a.age > 9) { a.alive = false; continue; }
       this.arrowTrailFx(a, dt);
@@ -85,6 +89,25 @@
         }
       }
     }
+  };
+
+  // tutorial coaching: tell the player why the shot missed
+  Game.tutorialArrowEnd = function (a) {
+    const tut = this.tutorial, e = this.enemies[0];
+    if (!tut || !e || !e.rig.alive) return;
+    if (a.hitEnemy) {
+      tut.bodyHits++;
+      tut.msg = { text: 'GOOD HIT! AIM FOR THE HEAD TO KILL IN ONE SHOT', t: 2.6 };
+      return;
+    }
+    tut.misses++;
+    const head = e.rig.head.getPosition(), feet = e.rig.pos().y - 0.9;
+    let text;
+    if (a.crossY === undefined) text = a.x > head.x - 2.5 && a.y < head.y ? 'TOO LOW — AIM A BIT HIGHER' : 'TOO SHORT — PULL FURTHER BACK';
+    else if (a.crossY > head.y + 0.3) text = 'TOO HIGH — AIM A BIT LOWER';
+    else if (a.crossY < feet) text = 'TOO LOW — AIM A BIT HIGHER';
+    else text = 'SO CLOSE! TRY AGAIN';
+    tut.msg = { text, t: 2.6 };
   };
 
   Game.arrowClash = function (a, b) {
@@ -147,6 +170,7 @@
       // metallic clang + sparks; the arrow bounces away harmlessly
       G.Audio.clang();
       for (let i = 0; i < 10; i++) this.addPart(pt.x, pt.y, rand(-4, 4) + hit.normal.x * 3, rand(-1, 5), rand(0.12, 0.3), rand(0.03, 0.07), pick(['#fff', '#F5B041', '#ffe9a8']), 'spark', 3);
+      if (!a.mini || Math.random() < 0.3) this.popups.push({ x: pt.x + rand(-0.2, 0.2), y: pt.y + 0.5, text: 'BLOCKED', t: 0.7, max: 0.7, size: 0.6, color: '#BDBDBD' });
       const n = hit.normal, r = reflect(a.vx, a.vy, n.x, n.y, 0.35);
       a.vx = r[0] + rand(-2, 2); a.vy = r[1] + rand(0, 4); a.x = pt.x + n.x * 0.08; a.y = pt.y + n.y * 0.08;
       a.px = a.x; a.py = a.y; a.team = 'x'; a.dmg = 0; a.spent = true;
@@ -167,12 +191,19 @@
     for (let i = 0; i < n; i++) this.addPart(pt.x, pt.y, dx * rand(1, 6) + rand(-3, 3), dy * rand(0.5, 4) + rand(-1, 4), rand(1.2, 2.6), rand(0.04, 0.09), '#E74C3C', 'blood', 4);
     rig.tint[part] = Math.min(1, rig.tint[part] + (mult < 1 ? 0.55 : 0.4));
     if (dead) { G.Audio.hit(false); return; }
+    if (a.team === 'p') a.hitEnemy = true;
     G.Audio.hit(a.heavy);
     if (isHead && !piece) {
       // no helmet: a headshot is instantly lethal
       hpDmg = Math.max(hpDmg, rig.hp + 1);
-      G.Audio.headshot(); this.popups.push({ x: pt.x, y: pt.y + 0.6, text: 'HEADSHOT', t: 0.9, max: 0.9 });
+      G.Audio.headshot(); this.popups.push({ x: pt.x, y: pt.y + 0.9, text: 'HEADSHOT!', t: 1.1, max: 1.1, size: 1.1, color: '#E74C3C' });
+      if (!rig.isPlayer) this.run.headshots++;
+    } else {
+      // floating damage number (minigun swarms only show some so the numbers stay readable)
+      if (!a.mini || Math.random() < 0.35) this.popups.push({ x: pt.x + rand(-0.25, 0.25), y: pt.y + 0.5, text: '-' + Math.max(1, Math.round(hpDmg)), t: 0.75, max: 0.75,
+        size: rig.isPlayer ? 0.75 : piece ? 0.6 : 0.7, color: rig.isPlayer ? '#FF6B5E' : piece ? '#BDBDBD' : '#FFFFFF' });
     }
+    if (!rig.isPlayer && !a.mini) G.buzz(isHead ? 25 : 12);
     if (mult < 1) { // limb hit throws the aim off for a moment
       const arm = part.indexOf('Arm') >= 0;
       rig.flinch = 1;
@@ -235,7 +266,7 @@
     ap.dead = true;
     const col = { red: '#E74C3C', green: '#58D68D', gold: '#F4D03F' }[ap.type];
     for (let i = 0; i < 22; i++) this.addPart(ap.x, ap.y, rand(-5, 5), rand(-3, 6), rand(0.4, 0.9), rand(0.05, 0.12), i % 4 === 0 ? '#fff' : col, 'dot', 4);
-    G.Audio.pop(); G.Audio.pickup();
+    G.Audio.pop(); G.Audio.pickup(); G.buzz(20);
     const p = this.player;
     if (!p.alive) return;
     if (ap.type === 'red' || ap.type === 'gold') p.hp = this.stats.maxHp;

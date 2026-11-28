@@ -32,14 +32,14 @@
 
   // permanent upgrades (center column). value(level) = base + inc * level
   G.UPGRADES = [
-    { id: 'armor', name: 'ARMOR', cost: 250, inc: 1, base: 0, color: 'red', max: 12, fmt: (v) => String(v) },
-    { id: 'health', name: 'HEALTH', cost: 50, inc: 25, base: 100, color: 'red', max: 40, fmt: (v) => String(v) },
-    { id: 'lives', name: 'LIVES', cost: 100, inc: 1, base: 0, color: 'red', max: 5, fmt: (v) => '+' + v },
-    { id: 'stamina', name: 'STAMINA', cost: 100, inc: 50, base: 100, color: 'blue', max: 40, fmt: (v) => String(v) },
-    { id: 'refresh', name: 'STAMINA REFRESH', cost: 100, inc: 0.4, base: 8, color: 'blue', max: 25, fmt: (v) => v.toFixed(1) + '/s' },
-    { id: 'pull', name: 'PULL SPEED', cost: 200, inc: 3, base: 9, color: 'orange', max: 10, fmt: (v) => String(v) },
-    { id: 'damage', name: 'DAMAGE', cost: 50, inc: 3, base: 12, color: 'orange', max: 40, fmt: (v) => String(v) },
-    { id: 'slots', name: 'ARROW SLOTS', cost: 1000, inc: 1, base: 2, color: 'orange', max: 4, fmt: (v) => String(v) },
+    { id: 'armor', desc: 'Tougher helmet. Chest plate from LV 2', name: 'ARMOR', cost: 250, inc: 1, base: 0, color: 'red', max: 12, fmt: (v) => String(v) },
+    { id: 'health', desc: 'Maximum health', name: 'HEALTH', cost: 50, inc: 25, base: 100, color: 'red', max: 40, fmt: (v) => String(v) },
+    { id: 'lives', desc: 'Extra revives in every run', name: 'LIVES', cost: 100, inc: 1, base: 0, color: 'red', max: 5, fmt: (v) => '+' + v },
+    { id: 'stamina', desc: 'Maximum stamina', name: 'STAMINA', cost: 100, inc: 50, base: 100, color: 'blue', max: 40, fmt: (v) => String(v) },
+    { id: 'refresh', desc: 'Stamina regained per second', name: 'STAMINA REFRESH', cost: 100, inc: 0.4, base: 8, color: 'blue', max: 25, fmt: (v) => v.toFixed(1) + '/s' },
+    { id: 'pull', desc: 'Draw the bow faster', name: 'PULL SPEED', cost: 200, inc: 3, base: 9, color: 'orange', max: 10, fmt: (v) => String(v) },
+    { id: 'damage', desc: 'Base arrow damage', name: 'DAMAGE', cost: 50, inc: 3, base: 12, color: 'orange', max: 40, fmt: (v) => String(v) },
+    { id: 'slots', desc: 'Carry more arrow types into battle', name: 'ARROW SLOTS', cost: 1000, inc: 1, base: 2, color: 'orange', max: 4, fmt: (v) => String(v) },
   ];
   G.UP_BY_ID = Object.fromEntries(G.UPGRADES.map((u) => [u.id, u]));
   G.upValue = (u, lvl) => u.base + u.inc * lvl;

@@ -12,7 +12,9 @@
     leaders: [],           // {kills, wave, t}
     skin: 'gold',
     skins: ['gold'],
-    settings: { sfx: 0.8, haptics: true, sens: 1.0 },
+    tutorialDone: false,
+    tips: {},              // one-time contextual tips already shown
+    settings: { sfx: 0.8, haptics: true, sens: 1.0, guide: 'short', aimMode: 'pull', rail: 'right', fullscreen: true },
   });
   let data = DEFAULT();
   let mem = null;
@@ -30,6 +32,9 @@
           const def = DEFAULT();
           data = Object.assign(def, parsed);
           data.settings = Object.assign(def.settings, parsed.settings || {});
+          data.tips = Object.assign({}, parsed.tips || {});
+          // players from before the tutorial existed have already learned to shoot
+          if (!('tutorialDone' in parsed) && (parsed.bestWave > 1 || (parsed.leaders || []).length)) data.tutorialDone = true;
           while (data.equipped.length < 6) data.equipped.push(null);
         }
       } catch (e) { data = DEFAULT(); }

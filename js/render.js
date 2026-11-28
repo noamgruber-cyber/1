@@ -2,6 +2,7 @@
 (function (G) {
   const Game = G.Game;
   const { C, clamp, mix } = G;
+  const V = planck.Vec2;
   const RED = '#E74C3C', WHITE = '#FFFFFF', STONE = '#6B6B6B';
 
   /* ------------------------------------------------------------ arrow sprite (shared with menu previews) */
@@ -70,6 +71,18 @@
     const sc = w * 0.34; c.scale(sc, sc);
     if (type === 'minigun') {
       for (const o of [-0.17, 0, 0.17]) { c.save(); c.translate(0, o); c.rotate(o * 0.3); G.drawArrowShape(c, 'minigun', 0.8); c.restore(); }
+    } else G.drawArrowShape(c, type, len);
+    c.restore();
+  };
+
+  // square diagonal icon (thumb rail, loadout)
+  G.arrowIcon = function (canvas, type) {
+    const c = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    c.clearRect(0, 0, w, h);
+    const len = type === 'minigun' ? 0.8 : 1.15, sc = (w * 1.2) / (len + 0.45);
+    c.save(); c.translate(w / 2, h / 2); c.rotate(-Math.PI / 4); c.scale(sc, sc); c.translate(len / 2 - 0.02, 0);
+    if (type === 'minigun') {
+      for (const o of [-0.16, 0, 0.16]) { c.save(); c.translate(-Math.abs(o) * 0.4, o); G.drawArrowShape(c, 'minigun', len); c.restore(); }
     } else G.drawArrowShape(c, type, len);
     c.restore();
   };
@@ -362,128 +375,237 @@
   };
 
   /* ------------------------------------------------------------ diegetic tower HUD (screen space) */
-  // returns hit rects in screen px
-  // returns hit rects in screen px. HUD sits in the middle column of the tower, slots hang on the sides.
+  // HP + stamina bars sit on the face of the tower; lives are hearts above them. Returns screen-px rects.
   Game.towerUI = function () {
-    const S = this.S, T = C.TOWER_TOP, cx = (C.TOWER_X0 + C.TOWER_X1) / 2, bw = 1.45;
+    const S = this.S, T = C.TOWER_TOP, cx = (C.TOWER_X0 + C.TOWER_X1) / 2, bw = 3.3;
     const R = (x, yTop, w, h) => ({ x: this.sx(x), y: this.sy(yTop), w: w * S, h: h * S });
-    const lives = R(cx - bw / 2, T - 0.38, bw, 0.3);
-    const hp = R(cx - bw / 2, T - 0.74, bw, 0.28);
-    const sta = R(cx - bw / 2, T - 1.1, bw, 0.28);
-    const jump = R(cx - 0.72, T - 1.6, 1.44, 0.72);
-    const slots = (this.slots || []).map((id, i) => {
-      const left = i < 3, row = i % 3, y = T - 0.95 - row * 0.68;
-      // radio inside the outer tower column, icon hanging outside the wall
-      const rx = left ? C.TOWER_X0 + 0.36 : C.TOWER_X1 - 0.36, ix = left ? C.TOWER_X0 - 0.75 : C.TOWER_X1 + 0.75;
-      const x0 = Math.min(rx, ix) - 0.5, x1 = Math.max(rx, ix) + 0.5;
-      return Object.assign(R(x0, y + 0.32, x1 - x0, 0.64), { id, rx: this.sx(rx), ix: this.sx(ix), cy: this.sy(y), left });
-    });
-    return { lives, jump, hp, sta, slots };
+    return { lives: R(cx - bw / 2, T - 0.14, bw, 0.36), hp: R(cx - bw / 2, T - 0.6, bw, 0.5), sta: R(cx - bw / 2, T - 1.22, bw, 0.5) };
   };
 
-  function wing(ctx, x, y, s, k) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(k * s, s); ctx.beginPath();
-    ctx.moveTo(0, 0.4); ctx.quadraticCurveTo(0.2, -0.5, 1, -0.55); ctx.quadraticCurveTo(0.8, -0.2, 0.9, -0.1);
-    ctx.quadraticCurveTo(0.6, 0, 0.75, 0.15); ctx.quadraticCurveTo(0.4, 0.2, 0.55, 0.4); ctx.closePath(); ctx.fill(); ctx.restore();
+  function heart(ctx, x, y, s, col) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.beginPath();
+    ctx.moveTo(0, 0.85); ctx.bezierCurveTo(-1.15, 0.05, -0.85, -1, 0, -0.38); ctx.bezierCurveTo(0.85, -1, 1.15, 0.05, 0, 0.85);
+    ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.restore();
   }
+  function bolt(ctx, x, y, s, col) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.beginPath();
+    ctx.moveTo(0.25, -1); ctx.lineTo(-0.6, 0.15); ctx.lineTo(-0.05, 0.15); ctx.lineTo(-0.25, 1); ctx.lineTo(0.6, -0.15); ctx.lineTo(0.05, -0.15);
+    ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.restore();
+  }
+  G.UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
   Game.drawTowerHud = function (ctx) {
-    const u = this.towerUI(), S = this.S, p = this.player, F = G.HUD_FONT;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // lives (wings)
-    const lc = u.lives.x + u.lives.w / 2, ly = u.lives.y + u.lives.h / 2;
-    ctx.fillStyle = '#F2F2F2'; ctx.font = Math.round(S * 0.26) + 'px ' + F;
-    ctx.fillText(String(p.lives), lc, ly + 1);
-    wing(ctx, lc - S * 0.17, ly, S * 0.17, -1); wing(ctx, lc + S * 0.17, ly, S * 0.17, 1);
-    const bar = (r, frac, color, back, text) => {
+    const u = this.towerUI(), p = this.player, st = this.stats;
+    const bar = (r, frac, lag, col, back, icon, text, flash) => {
+      const rad = r.h * 0.3;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; G.rrect(ctx, r.x - 2, r.y - 2, r.w + 4, r.h + 4, rad + 2); ctx.fill();
+      ctx.save(); G.rrect(ctx, r.x, r.y, r.w, r.h, rad); ctx.clip();
       ctx.fillStyle = back; ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.fillStyle = color; ctx.fillRect(r.x, r.y, Math.max(0, r.w * clamp(frac, 0, 1)), r.h);
-      ctx.fillStyle = '#fff'; ctx.font = Math.round(S * 0.23) + 'px ' + F;
-      ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1);
+      if (lag > frac) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(r.x, r.y, r.w * clamp(lag, 0, 1), r.h); }
+      ctx.fillStyle = col; ctx.fillRect(r.x, r.y, r.w * clamp(frac, 0, 1), r.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(r.x, r.y, r.w, r.h * 0.4);
+      ctx.restore();
+      if (flash > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + clamp(flash, 0, 1) + ')'; ctx.lineWidth = 3; G.rrect(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, rad + 1); ctx.stroke(); }
+      const iy = r.y + r.h / 2;
+      icon(ctx, r.x + r.h * 0.58, iy, r.h * 0.33, '#fff');
+      const f = Math.max(12, Math.round(r.h * 0.68));
+      ctx.font = '900 ' + f + 'px ' + G.UI_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.strokeText(text, r.x + r.w / 2 + r.h * 0.25, iy + 1); ctx.fillStyle = '#fff'; ctx.fillText(text, r.x + r.w / 2 + r.h * 0.25, iy + 1);
     };
-    bar(u.hp, p.hp / p.maxHp, '#E2323C', '#7d2025', String(Math.ceil(p.hp)));
-    bar(u.sta, p.sta / this.stats.maxSta, '#3C8CF0', '#24467a', String(Math.ceil(p.sta)));
-    // jump button
-    const j = u.jump, canJump = p.sta >= 5 && p.jumpCd <= 0 && p.alive;
-    ctx.fillStyle = this.jumpDown ? '#BDBDBD' : canJump ? '#D4D4D4' : '#9a9a9a';
-    G.rrect(ctx, j.x, j.y, j.w, j.h, S * 0.05); ctx.fill();
-    ctx.fillStyle = '#7A7A7A'; ctx.font = Math.round(S * 0.25) + 'px ' + F;
-    ctx.fillText('JUMP', j.x + j.w / 2, j.y + j.h * 0.36);
-    ctx.fillStyle = '#3C8CF0'; ctx.font = Math.round(S * 0.2) + 'px ' + F;
-    ctx.fillText('5 STAMINA', j.x + j.w / 2, j.y + j.h * 0.72);
-    // arrow slot selectors
-    u.slots.forEach((s, i) => {
-      const on = i === this.slot, r = S * 0.17;
-      ctx.strokeStyle = 'rgba(200,200,200,0.55)'; ctx.lineWidth = Math.max(1.5, S * 0.03);
-      ctx.beginPath(); ctx.moveTo(s.ix, s.cy); ctx.lineTo(s.rx, s.cy); ctx.stroke();
-      ctx.save(); ctx.translate(s.ix, s.cy); ctx.rotate(-Math.PI / 4); ctx.scale(S * 0.5, S * 0.5);
-      G.drawArrowShape(ctx, s.id, s.id === 'minigun' ? 0.6 : 0.9); ctx.restore();
-      ctx.fillStyle = '#5a5a5a'; ctx.beginPath(); ctx.arc(s.rx, s.cy, r * 1.25, 0, 6.3); ctx.fill();
-      ctx.strokeStyle = '#E6E6E6'; ctx.lineWidth = Math.max(2, S * 0.045); ctx.beginPath(); ctx.arc(s.rx, s.cy, r, 0, 6.3); ctx.stroke();
-      if (on) { ctx.fillStyle = '#CFCFCF'; ctx.beginPath(); ctx.arc(s.rx, s.cy, r * 0.62, 0, 6.3); ctx.fill(); }
-    });
+    bar(u.hp, p.hp / p.maxHp, (p.hpLag || p.hp) / p.maxHp, '#E2323C', '#561a1e', heart, String(Math.ceil(p.hp)), 0);
+    const low = p.alive && p.sta < 6 && this.state !== 'menu';
+    const flash = Math.max(this.staFlash, low ? 0.35 + 0.35 * Math.sin(this.time * 10) : 0);
+    bar(u.sta, p.sta / st.maxSta, 0, '#3C8CF0', '#1b3157', bolt, String(Math.ceil(p.sta)), flash);
+    if (p.lives > 0) {
+      const r = u.lives, hs = r.h * 0.42, gap = hs * 2.6, n = p.lives, x0 = r.x + r.w / 2 - ((n - 1) * gap) / 2;
+      for (let i = 0; i < n; i++) { heart(ctx, x0 + i * gap, r.y + r.h / 2 + 1.5, hs * 1.12, 'rgba(0,0,0,0.45)'); heart(ctx, x0 + i * gap, r.y + r.h / 2, hs, '#FF6B6B'); }
+    }
   };
 
-  /* ------------------------------------------------------------ aiming overlay, hints, messages */
-  Game.trajectory = function () {
+  /* ------------------------------------------------------------ aim guide (world space) */
+  // dotted flight path of the arrow that would be fired right now. SHORT = first part only, FULL = until it hits.
+  Game.drawGuide = function (ctx) {
     const p = this.player, a = p.aimState;
-    if (!a.active || !p.aim) return null;
-    const h = p.hand('bow'), phi = p.aim.phi;
-    const speed = this.arrowSpeed(Math.max(a.charge, 0.25));
-    let x = h.x + Math.cos(phi) * 0.25, y = h.y + Math.sin(phi) * 0.25, vx = Math.cos(phi) * speed, vy = Math.sin(phi) * speed;
-    const pts = [];
-    for (let t = 0; t < 1.5; t += 0.045) {
-      pts.push([x, y]);
-      for (let k = 0; k < 5; k++) { vy -= C.ARROW_G * 0.009; x += vx * 0.009; y += vy * 0.009; }
+    if (!a.active || !p.alive || !p.aim || a.charge < 0.04) return;
+    const mode = this.tutorial ? 'full' : G.Save.d.settings.guide;
+    if (mode === 'off') return;
+    const T = mode === 'full' ? 3 : 0.42, step = 1 / 60;
+    const h = p.hand('bow'), phi = p.aim.phi, sp = this.arrowSpeed(a.charge);
+    let x = h.x + Math.cos(phi) * 0.25, y = h.y + Math.sin(phi) * 0.25, vx = Math.cos(phi) * sp, vy = Math.sin(phi) * sp;
+    let lx = x, ly = y, hit = null, n = 0;
+    const ok = a.charge >= 0.08;
+    for (let t = 0; t < T && !hit; t += step, n++) {
+      vy -= C.ARROW_G * step; x += vx * step; y += vy * step;
+      if (y < C.Y_MIN - 1 || x > this.viewW + 1 || x < -1) break;
+      if (n % 3 === 2) {
+        if (mode === 'full') {
+          this.world.rayCast(V(lx, ly), V(x, y), (fx, pt, nm, fr) => {
+            const ud = fx.getUserData();
+            if (!ud || (ud.kind === 'part' && ud.rig.team === 'p') || (ud.kind !== 'part' && ud.kind !== 'terrain')) return -1;
+            hit = { x: pt.x, y: pt.y, enemy: ud.kind === 'part', head: ud.part === 'head' }; return fr;
+          });
+          lx = x; ly = y;
+        }
+        if (!hit) {
+          const k = t / T, r = 0.07 + 0.025 * (1 - k);
+          ctx.globalAlpha = (mode === 'full' ? 0.9 - 0.5 * k : 0.95 * (1 - k * 0.8)) * (ok ? 1 : 0.5);
+          ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(x, y, r + 0.025, 0, 6.3); ctx.fill();
+          ctx.fillStyle = ok ? '#FFFFFF' : '#888888'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+        }
+      }
     }
-    return pts;
+    ctx.globalAlpha = 1;
+    if (hit) {
+      // impact marker: red ring on an enemy (bigger on the head), white cross on stone
+      ctx.lineWidth = 0.06;
+      if (hit.enemy) {
+        ctx.strokeStyle = hit.head ? '#FF4A3D' : '#FF8A7D';
+        ctx.beginPath(); ctx.arc(hit.x, hit.y, hit.head ? 0.24 : 0.17, 0, 6.3); ctx.stroke();
+      } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath();
+        ctx.moveTo(hit.x - 0.13, hit.y - 0.13); ctx.lineTo(hit.x + 0.13, hit.y + 0.13); ctx.moveTo(hit.x - 0.13, hit.y + 0.13); ctx.lineTo(hit.x + 0.13, hit.y - 0.13); ctx.stroke();
+      }
+    }
+  };
+
+  // enemy draw telegraph ("!" that turns red as the shot gets close) + tutorial target reticle
+  Game.drawWorldMarkers = function (ctx) {
+    for (const e of this.enemies) {
+      const rig = e.rig;
+      if (!rig.alive || !rig.b.head) continue;
+      const hp = rig.head.getPosition();
+      if (e.state === 'draw' && !e.frozen) {
+        const k = clamp(e.drawT / e.drawDur, 0, 1), pulse = 1 + 0.14 * Math.sin(this.time * 20) * k;
+        ctx.save(); ctx.translate(hp.x, hp.y + 1.05); ctx.scale(pulse * 1.1, pulse * 1.1);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.moveTo(0, 0.38); ctx.lineTo(0.36, -0.25); ctx.lineTo(-0.36, -0.25); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = mix('#F4D03F', '#E74C3C', k); ctx.beginPath(); ctx.moveTo(0, 0.33); ctx.lineTo(0.31, -0.21); ctx.lineTo(-0.31, -0.21); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#222'; ctx.fillRect(-0.035, -0.04, 0.07, 0.22); ctx.beginPath(); ctx.arc(0, -0.12, 0.04, 0, 6.3); ctx.fill();
+        ctx.restore();
+      }
+      const coach = (this.tutorial || (this.state === 'menu' && !G.Save.d.tutorialDone)) && e.frozen;
+      if (coach) {
+        const r = 0.5 + 0.05 * Math.sin(this.time * 5);
+        ctx.save(); ctx.translate(hp.x, hp.y); ctx.rotate(this.time * 0.8);
+        ctx.strokeStyle = 'rgba(245,176,65,0.9)'; ctx.lineWidth = 0.05; ctx.setLineDash([0.16, 0.12]);
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
+        for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(r + 0.06, 0); ctx.lineTo(r + 0.24, 0); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------ screen-space overlays */
+  Game.label = function (ctx, text, x, y, size, color, weight) {
+    ctx.font = (weight || 900) + ' ' + Math.round(size) + 'px ' + G.UI_FONT;
+    const w = ctx.measureText(text).width, room = Math.min(x, this.W - x) * 2 - 16;
+    if (w > room && room > 40) { size *= room / w; ctx.font = (weight || 900) + ' ' + Math.round(size) + 'px ' + G.UI_FONT; }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, size * 0.22); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(text, x, y);
+    ctx.fillStyle = color || '#fff'; ctx.fillText(text, x, y);
+  };
+
+  // animated "press, drag back, release" demo at screen point (ax, ay)
+  Game.drawHandDemo = function (ctx, ax, ay, f) {
+    const t = (this.time % 2.6) / 2.6, ease = (k) => k * k * (3 - 2 * k);
+    const push = G.Save.d.settings.aimMode === 'push', sgn = push ? 1 : -1;
+    const drag = t < 0.16 ? 0 : t < 0.6 ? ease((t - 0.16) / 0.44) : 1, released = t >= 0.8;
+    const fx = ax + sgn * f * 3 * drag, fy = ay - sgn * f * 1.5 * drag;
+    ctx.globalAlpha = t > 0.92 ? (1 - t) / 0.08 : 1;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.arc(ax, ay, f * 0.7, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
+    if (!released && drag > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(fx, fy); ctx.stroke();
+      // the shot goes the opposite way of the pull: dotted arrow pointing at the target
+      const dx = (ax - fx) * (push ? -1 : 1), dy = (ay - fy) * (push ? -1 : 1), L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+      const ox = push ? fx : ax, oy = push ? fy : ay;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      for (let i = 1; i <= 5; i++) { ctx.beginPath(); ctx.arc(ox + ux * f * (0.9 + i * 0.55) * drag, oy + uy * f * (0.9 + i * 0.55) * drag, 2.2, 0, 6.3); ctx.fill(); }
+      const hx = ox + ux * f * 4.2 * drag, hy = oy + uy * f * 4.2 * drag;
+      ctx.beginPath(); ctx.moveTo(hx + ux * f * 0.5, hy + uy * f * 0.5); ctx.lineTo(hx - uy * f * 0.32, hy + ux * f * 0.32); ctx.lineTo(hx + uy * f * 0.32, hy - ux * f * 0.32); ctx.closePath(); ctx.fill();
+    }
+    if (!released) {
+      const press = t < 0.16 ? 1 - t / 0.16 : 0;
+      if (press > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + press + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, f * (0.6 + 0.6 * press), 0, 6.3); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.arc(fx, fy, f * 0.48, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+    } else {
+      const k = (t - 0.8) / 0.2;
+      ctx.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(fx, fy, f * (0.5 + k * 1.4), 0, 6.3); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  // anchor + rubber band + power ring while the player is drawing
+  Game.drawAimUi = function (ctx) {
+    const p = this.player, a = p.aimState;
+    if (!a.active || !p.alive) return;
+    const R = Math.max(18, this.H * 0.05), c = a.charge;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(a.ax, a.ay); ctx.lineTo(a.x, a.y); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(a.ax, a.ay, R, 0, 6.3); ctx.stroke();
+    if ((a.target || 0) > c + 0.01) { ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(a.ax, a.ay, R, -Math.PI / 2, -Math.PI / 2 + a.target * 6.283); ctx.stroke(); }
+    const full = c >= 0.995, starved = a.starved && Math.floor(this.time * 8) % 2 === 0;
+    ctx.strokeStyle = starved ? '#5DADE2' : full ? (Math.floor(this.time * 10) % 2 ? '#FF6B5E' : '#E74C3C') : mix('#FFFFFF', '#F5B041', c);
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(a.ax, a.ay, R, -Math.PI / 2, -Math.PI / 2 + Math.max(0.02, c) * 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(a.ax, a.ay, 3.5, 0, 6.3); ctx.fill();
+    const f = Math.max(11, R * 0.55);
+    if (a.starved) this.label(ctx, 'NO STAMINA', a.ax, a.ay - R - f, f, '#5DADE2');
+    else if (full) this.label(ctx, 'MAX', a.ax, a.ay - R - f, f, '#FF6B5E');
+    else if (c < 0.08 && Math.hypot(a.x - a.ax, a.y - a.ay) > 6) this.label(ctx, 'PULL MORE', a.ax, a.ay - R - f, f * 0.85, '#ccc', 800);
+  };
+
+  Game.drawCoaching = function (ctx) {
+    const W = this.W, H = this.H, a = this.player.aimState, tut = this.tutorial;
+    const menuDemo = this.state === 'menu' && !G.Save.d.tutorialDone && !this.panel && !this.modal;
+    if (!tut && !menuDemo) return;
+    // fit the demo into the gap between the archer and the target, whatever the aspect ratio
+    const e0 = this.enemies[0], tx = e0 && e0.rig.b.head ? e0.rig.head.getPosition().x : this.viewW * 0.7;
+    const gl = this.sx(C.PLAYER_X + 1.1), gr = this.sx(tx - 0.9);
+    const f = Math.max(10, Math.min(H * 0.045, (gr - gl) / 8.2)), big = Math.max(17, H * 0.058);
+    const ax = gl + 3.3 * f, ay = this.sy(C.TOWER_TOP + 2.3), ty = Math.max(H * 0.2, this.sy(C.TOWER_TOP + 4.4));
+    const cx = (this.sx(C.PLAYER_X) + this.sx(tx)) / 2;
+    if (menuDemo) {
+      if (!a.active) { this.drawHandDemo(ctx, ax, ay, f); this.label(ctx, 'DRAG BACK & RELEASE TO SHOOT', ax, ty, big * 0.8); }
+      return;
+    }
+    if (tut.step === 'draw' && !a.active) {
+      this.drawHandDemo(ctx, ax, ay, f);
+      this.label(ctx, 'PRESS ANYWHERE & DRAG BACK', cx, ty, big);
+      this.label(ctx, 'THE FURTHER YOU PULL, THE FURTHER IT FLIES', cx, ty + big * 1.1, f * 0.75, '#ddd', 800);
+    } else if (tut.step === 'draw' || tut.step === 'release') {
+      this.label(ctx, a.active && a.charge > 0.3 ? 'AIM AT THE TARGET — LET GO TO SHOOT' : 'KEEP PULLING…', cx, ty, big);
+      this.label(ctx, 'THE DOTS SHOW WHERE THE ARROW WILL GO', cx, ty + big * 1.1, f * 0.75, '#ddd', 800);
+    } else {
+      const m = tut.msg;
+      this.label(ctx, m ? m.text : 'HIT THE TARGET!', cx, ty, big, m ? '#F5B041' : '#fff');
+      if (!m) this.label(ctx, 'HEADSHOTS KILL INSTANTLY', cx, ty + big * 1.1, f * 0.75, '#ddd', 800);
+    }
   };
 
   Game.drawOverlay = function (ctx) {
-    const W = this.W, H = this.H, a = this.player.aimState;
-    if (this.state === 'menu' && !a.active) {
-      // CONTROL AREA hint panel
-      const cw = W * C.CONTROL_FRAC;
-      ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(0, 0, cw, H);
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
-      ctx.strokeRect(this.padL + 6, 6, cw - this.padL - 12, H - 12); ctx.setLineDash([]);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const cx = this.padL + (cw - this.padL) / 2, f = Math.max(11, H * 0.032);
-      ctx.fillStyle = '#fff'; ctx.font = '900 ' + f + 'px system-ui, sans-serif';
-      ctx.fillText('CONTROL AREA', cx, H * 0.075);
-      ctx.font = '800 ' + f * 0.9 + 'px system-ui, sans-serif';
-      ctx.fillText('HOLD AND RELEASE', cx, H * 0.135);
-      // animated finger + dotted aim line
-      const t = (this.time % 2.6) / 2.6, ax = cx + f * 1.5, ay = H * 0.2;
-      const drag = t < 0.25 ? 0 : t < 0.75 ? (t - 0.25) / 0.5 : 1;
-      const fx = ax - drag * f * 3, fy = ay + drag * f * 1.8;
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      for (let i = 1; i <= 7; i++) { const k = i / 7; ctx.beginPath(); ctx.arc(ax + (ax - fx) * k * 1.6, ay + (ay - fy) * k * 1.6 + k * k * f, 2, 0, 6.3); if (drag > 0) ctx.fill(); }
-      ctx.fillStyle = t > 0.8 ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.75)';
-      ctx.beginPath(); ctx.arc(fx, fy, f * (t < 0.25 ? 0.5 + t * 2 : 0.8), 0, 6.3); ctx.fill();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, f * 0.9, 0, 6.3); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = '800 ' + f * 0.75 + 'px system-ui, sans-serif';
-      ctx.fillText('SHOOTING REQUIRES STAMINA', cx, H * 0.275);
-    }
-    // floating text
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const W = this.W, H = this.H;
+    this.drawCoaching(ctx);
+    this.drawAimUi(ctx);
+    // floating text (damage numbers, skulls, pickups)
     for (const q of this.popups) {
-      const k = clamp(q.t / q.max, 0, 1), sx = this.sx(q.x), sy = this.sy(q.y), f = Math.max(11, this.S * (q.skull ? 0.75 : 0.5));
-      ctx.globalAlpha = Math.min(1, k * 2);
-      ctx.font = '900 ' + f + 'px system-ui, sans-serif';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText(q.text, sx, sy);
-      ctx.fillStyle = q.skull ? '#F5B041' : q.text === 'HEADSHOT' ? '#E74C3C' : '#fff'; ctx.fillText(q.text, sx, sy);
-      if (q.skull) G.drawSkull(ctx, sx + f * 1.1, sy, f * 0.9, '#F5B041');
+      const k = clamp(q.t / q.max, 0, 1), sx = this.sx(q.x), sy = this.sy(q.y);
+      const f = Math.max(12, this.S * 0.55 * (q.size || (q.skull ? 1.3 : 1))) * (k > 0.85 ? 1 + (k - 0.85) * 2 : 1);
+      ctx.globalAlpha = Math.min(1, k * 2.5);
+      this.label(ctx, q.text, sx, sy, f, q.color || (q.skull ? '#F5B041' : '#fff'));
+      if (q.skull) G.drawSkull(ctx, sx + ctx.measureText(q.text).width / 2 + f * 0.55, sy, f * 0.85, '#F5B041');
     }
     ctx.globalAlpha = 1;
     // banners
     for (const m of this.msgs) {
       const k = m.t / m.max, e = k > 0.85 ? (1 - k) / 0.15 : k < 0.25 ? k / 0.25 : 1;
       ctx.globalAlpha = clamp(e, 0, 1);
-      const f = Math.max(22, H * 0.11);
-      ctx.font = '900 ' + f * (1.1 - 0.1 * clamp(e, 0, 1)) + 'px system-ui, sans-serif';
-      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.strokeText(m.text, W / 2, H * 0.3);
-      ctx.fillStyle = '#fff'; ctx.fillText(m.text, W / 2, H * 0.3);
+      const f = Math.max(20, H * 0.1 * (m.size || 1)) * (1.1 - 0.1 * clamp(e, 0, 1));
+      this.label(ctx, m.text, W / 2, H * 0.32, f);
     }
     ctx.globalAlpha = 1;
     // damage vignette
@@ -516,6 +638,8 @@
     this.drawRig(ctx, this.player);
     this.drawApples(ctx);
     this.drawArrows(ctx);
+    this.drawGuide(ctx);
+    this.drawWorldMarkers(ctx);
     this.drawAuras(ctx);
     this.drawParts(ctx);
     // screen-space overlays
