@@ -10,7 +10,7 @@
   G.drawArrowShape = function (ctx, type, len) {
     len = len || 1;
     const col = {
-      default: { head: '#FFFFFF', fl: '#FFFFFF' }, poison: { head: '#2ECC71', fl: '#2ECC71' },
+      default: { head: '#FFFFFF', fl: '#FFFFFF' }, enemy: { head: '#FFFFFF', fl: '#E74C3C' }, poison: { head: '#2ECC71', fl: '#2ECC71' },
       electro: { head: '#FFF3B0', fl: '#F4D03F' }, fire: { head: '#E67E22', fl: '#E67E22' },
       balloon: { head: '#9A9A9A', fl: '#BDBDBD' }, shot: { head: '#F1C40F', fl: '#E74C3C' },
       minigun: { head: '#FFFFFF', fl: '#E67E22' },
@@ -178,9 +178,17 @@
     // floating health bar tracks the head's position and tilt
     if (rig.alive && !rig.isPlayer) {
       bodyFrame(ctx, b.head, () => {
-        const w = 0.75, h = 0.14, y = D.head.r + 0.42;
-        ctx.fillStyle = 'rgba(120,20,20,0.55)'; ctx.fillRect(-w / 2, y, w, h);
+        const w = 0.9, h = 0.16, y = D.head.r + 0.42;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-w / 2 - 0.035, y - 0.035, w + 0.07, h + 0.07);
+        ctx.fillStyle = '#5a1a1e'; ctx.fillRect(-w / 2, y, w, h);
         ctx.fillStyle = '#E2323C'; ctx.fillRect(-w / 2, y, w * clamp(rig.hp / rig.maxHp, 0, 1), h);
+        // armor durability: grey strip above the health bar, shrinks as the helmet / chest plate takes hits
+        let dur = 0, max = 0;
+        for (const a of rig.armor) { max += a.maxDur; if (a.worn) dur += Math.max(0, a.dur); }
+        if (dur > 0) {
+          ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-w / 2 - 0.035, y + h + 0.035, w + 0.07, 0.1);
+          ctx.fillStyle = '#B8B8B8'; ctx.fillRect(-w / 2, y + h + 0.06, w * clamp(dur / max, 0, 1), 0.05);
+        }
         if (rig.poison) { ctx.fillStyle = '#58D68D'; ctx.fillRect(-w / 2, y - 0.07, w * clamp(rig.poison.t / 5, 0, 1), 0.04); }
         if (rig.burn) { ctx.fillStyle = '#E67E22'; ctx.fillRect(-w / 2, y - 0.07, w * clamp(rig.burn.t / 3.2, 0, 1), 0.04); }
       });
@@ -249,7 +257,7 @@
     if (rig.aim && pull > 0.02) {
       const tipx = 0.32, ex = tipx - nx, ey = -ny, len = Math.hypot(ex, ey);
       ctx.save(); ctx.translate(tipx, 0); ctx.rotate(Math.atan2(ey, ex));
-      G.drawArrowShape(ctx, rig.isPlayer ? rig.arrowType : 'default', Math.max(0.3, len));
+      G.drawArrowShape(ctx, rig.isPlayer ? rig.arrowType : 'enemy', Math.max(0.3, len));
       ctx.restore();
     }
     ctx.restore();
@@ -299,13 +307,13 @@
         ctx.lineCap = 'round';
         for (let i = 2; i < a.trail.length; i += 2) {
           const k = i / a.trail.length;
-          ctx.strokeStyle = 'rgba(255,255,255,' + 0.22 * k + ')'; ctx.lineWidth = 0.06 * k + 0.01;
+          ctx.strokeStyle = (a.look === 'enemy' ? 'rgba(255,110,95,' + 0.38 * k : 'rgba(255,255,255,' + 0.22 * k) + ')'; ctx.lineWidth = 0.06 * k + 0.01;
           ctx.beginPath(); ctx.moveTo(a.trail[i - 2], a.trail[i - 1]); ctx.lineTo(a.trail[i], a.trail[i + 1]); ctx.stroke();
         }
       }
       ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(a.vy, a.vx));
       if (a.team === 'e') { ctx.globalAlpha = 1; }
-      G.drawArrowShape(ctx, a.type, a.len);
+      G.drawArrowShape(ctx, a.look || a.type, a.len);
       ctx.restore();
     }
     for (const s of this.stuckT) this.drawStuck(ctx, s);
@@ -396,13 +404,17 @@
 
   Game.drawTowerHud = function (ctx) {
     const u = this.towerUI(), p = this.player, st = this.stats;
-    const bar = (r, frac, lag, col, back, icon, text, flash) => {
+    const bar = (r, frac, lag, col, back, icon, text, flash, preview) => {
       const rad = r.h * 0.3;
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; G.rrect(ctx, r.x - 2, r.y - 2, r.w + 4, r.h + 4, rad + 2); ctx.fill();
       ctx.save(); G.rrect(ctx, r.x, r.y, r.w, r.h, rad); ctx.clip();
       ctx.fillStyle = back; ctx.fillRect(r.x, r.y, r.w, r.h);
       if (lag > frac) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(r.x, r.y, r.w * clamp(lag, 0, 1), r.h); }
       ctx.fillStyle = col; ctx.fillRect(r.x, r.y, r.w * clamp(frac, 0, 1), r.h);
+      if (preview > 0) {   // the part of the bar this shot will use when released
+        const x1 = r.x + r.w * clamp(frac, 0, 1), x0 = r.x + r.w * clamp(frac - preview, 0, 1);
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + 0.15 * Math.sin(this.time * 12)) + ')'; ctx.fillRect(x0, r.y, x1 - x0, r.h);
+      }
       ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(r.x, r.y, r.w, r.h * 0.4);
       ctx.restore();
       if (flash > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + clamp(flash, 0, 1) + ')'; ctx.lineWidth = 3; G.rrect(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, rad + 1); ctx.stroke(); }
@@ -416,7 +428,9 @@
     bar(u.hp, p.hp / p.maxHp, (p.hpLag || p.hp) / p.maxHp, '#E2323C', '#561a1e', heart, String(Math.ceil(p.hp)), 0);
     const low = p.alive && p.sta < 6 && this.state !== 'menu';
     const flash = Math.max(this.staFlash, low ? 0.35 + 0.35 * Math.sin(this.time * 10) : 0);
-    bar(u.sta, p.sta / st.maxSta, 0, '#3C8CF0', '#1b3157', bolt, String(Math.ceil(p.sta)), flash);
+    const aim = p.aimState, ty = G.ARROW_BY_ID[p.arrowType] || G.ARROWS[0];
+    const cost = p.alive && aim.active && aim.charge >= 0.08 ? Math.min(p.sta, 4 * ty.sta) / st.maxSta : 0;
+    bar(u.sta, p.sta / st.maxSta, 0, '#3C8CF0', '#1b3157', bolt, String(Math.ceil(p.sta)), flash, cost);
     if (p.lives > 0) {
       const r = u.lives, hs = r.h * 0.42, gap = hs * 2.6, n = p.lives, x0 = r.x + r.w / 2 - ((n - 1) * gap) / 2;
       for (let i = 0; i < n; i++) { heart(ctx, x0 + i * gap, r.y + r.h / 2 + 1.5, hs * 1.12, 'rgba(0,0,0,0.45)'); heart(ctx, x0 + i * gap, r.y + r.h / 2, hs, '#FF6B6B'); }

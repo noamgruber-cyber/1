@@ -11,7 +11,7 @@
       team: o.team, type: o.type, x: o.x, y: o.y, px: o.x, py: o.y,
       vx: Math.cos(o.phi) * o.speed, vy: Math.sin(o.phi) * o.speed,
       len: mini ? 0.7 : o.type === 'shot' ? 1.4 : 1.25, dmg: o.dmg, owner: o.owner,
-      mini, heavy: o.type === 'shot', age: 0, trail: [], alive: true, tick: 0,
+      mini, heavy: o.type === 'shot', age: 0, trail: [], alive: true, tick: 0, look: o.team === 'e' ? 'enemy' : o.type,
     };
     this.arrows.push(a);
     return a;
@@ -54,8 +54,9 @@
       a.px = a.x; a.py = a.y;
       a.vy -= C.ARROW_G * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.age += dt; a.tick++;
       if (this.tutorial && a.team === 'p' && a.crossY === undefined && this.enemies[0]) {
-        const tx = this.enemies[0].rig.head.getPosition().x;
+        const er = this.enemies[0].rig, tx = er.head.getPosition().x, feet = er.pos().y - 0.9;
         if (a.px < tx && a.x >= tx) a.crossY = a.py + (a.y - a.py) * ((tx - a.px) / (a.x - a.px));
+        if (a.dropX === undefined && a.py >= feet && a.y < feet) a.dropX = a.x;   // where it sank below the target's feet
       }
       if (a.tick % 2 === 0) { a.trail.push(a.x, a.y); if (a.trail.length > 14) a.trail.splice(0, 2); }
       if (a.y < C.Y_MIN - 8 || a.x > this.viewW + 14 || a.x < -14 || a.age > 9) { a.alive = false; continue; }
@@ -103,7 +104,7 @@
     tut.misses++;
     const head = e.rig.head.getPosition(), feet = e.rig.pos().y - 0.9;
     let text;
-    if (a.crossY === undefined) text = a.x > head.x - 2.5 && a.y < head.y ? 'TOO LOW — AIM A BIT HIGHER' : 'TOO SHORT — PULL FURTHER BACK';
+    if (a.crossY === undefined) text = a.dropX !== undefined && a.dropX < head.x - 1.2 ? 'TOO SHORT — PULL FURTHER BACK' : 'TOO LOW — AIM A BIT HIGHER';
     else if (a.crossY > head.y + 0.3) text = 'TOO HIGH — AIM A BIT LOWER';
     else if (a.crossY < feet) text = 'TOO LOW — AIM A BIT HIGHER';
     else text = 'SO CLOSE! TRY AGAIN';
@@ -129,7 +130,7 @@
     const sp = Math.hypot(a.vx, a.vy) || 1, dx = a.vx / sp, dy = a.vy / sp;
     const tip = V(point.x + dx * 0.2, point.y + dy * 0.2);
     const local = body.getLocalPoint(tip);
-    const s = { type: a.type, lx: local.x, ly: local.y, la: Math.atan2(dy, dx) - body.getAngle(), len: a.len, body, mini: a.mini, ember: a.type === 'fire' ? 1.8 : 0 };
+    const s = { type: a.look || a.type, lx: local.x, ly: local.y, la: Math.atan2(dy, dx) - body.getAngle(), len: a.len, body, mini: a.mini, ember: a.type === 'fire' ? 1.8 : 0 };
     list.push(s);
     return s;
   };

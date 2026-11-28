@@ -76,6 +76,7 @@
   UI.onScene = function () {};
   UI.onRunStart = function () {
     document.body.dataset.state = 'run';
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     this.closeDrawer();
     this.buildSlots();
     this.refresh();
@@ -416,7 +417,7 @@
 
   UI.openLeaders = function () {
     const S = G.Save.d;
-    const rows = S.leaders.length ? S.leaders.map((l, i) => `<tr><td>${i + 1}</td><td>${l.kills} KILLS</td><td>WAVE ${l.wave}</td><td>${new Date(l.t).toLocaleDateString()}</td></tr>`).join('')
+    const rows = S.leaders.length ? S.leaders.map((l, i) => `<tr class="${l.t === S.lastRunT ? 'me' : ''}"><td>${i + 1}</td><td>${l.kills} KILLS</td><td>WAVE ${l.wave}</td><td>${l.t === S.lastRunT ? '<span class="nb">LAST RUN</span>' : new Date(l.t).toLocaleDateString()}</td></tr>`).join('')
       : '<tr class="empty"><td colspan="4">NO RUNS YET — GO SHOOT SOMETHING</td></tr>';
     this.openModal(`${closeBtn()}<h2>LEADERS</h2>
       ${this.seasonLine()}
@@ -459,7 +460,7 @@
     $('#p-set').addEventListener('click', () => { click(); UI.openSettings(() => { g.paused = false; UI.pause(); }); });
     $('#p-quit').addEventListener('click', () => { click(); g.paused = false; UI.closeModal(); g.quitRun(); });
   };
-  UI.resume = function () { G.Game.paused = false; this.closeModal(); };
+  UI.resume = function () { G.Game.paused = false; this.closeModal(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
   UI.togglePause = function () {
     if (this.drawerOpen()) { this.closeDrawer(); return; }
     if (G.Game.paused && this.modalKind === 'pause') this.resume();

@@ -241,6 +241,7 @@
       let layout = pick(G.LAYOUTS);
       if (layout.id === 'stairs' && s.ay < 1.8) layout = G.LAYOUTS[0];
       this.spawnEnemy(type, layout, s.ax, s.ay, { grace: rand(0.9, 1.7) + i * 0.8 });
+      if (type !== 'plain') this.tip('armor', 'Helmets block arrows — the <em>grey bar</em> above the health bar is their armor. <em>SHOT</em> arrows shatter it fast');
     });
     this.banner('WAVE ' + n, n % 5 === 0 ? 1.15 : 0.8);
     if (n % 5 === 0) G.Audio.wave();
@@ -296,7 +297,8 @@
     const newBest = this.run.wave > S.bestWave && S.bestWave > 0;
     S.bestWave = Math.max(S.bestWave, this.run.wave);
     if (this.run.kills > 0) {
-      S.leaders.push({ kills: this.run.kills, wave: this.run.wave, t: Date.now() });
+      S.lastRunT = Date.now();
+      S.leaders.push({ kills: this.run.kills, wave: this.run.wave, t: S.lastRunT });
       S.leaders.sort((a, b) => b.kills - a.kills || b.wave - a.wave);
       S.leaders.length = Math.min(S.leaders.length, 10);
     }

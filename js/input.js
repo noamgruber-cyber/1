@@ -34,11 +34,13 @@
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const free = !game.modal && !game.paused;
+      const onButton = e.target && e.target.tagName === 'BUTTON';
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-        if (e.target && e.target.tagName === 'BUTTON' && game.state === 'menu') return; // let Space press focused buttons
+        if (onButton && (game.modal || game.panel || game.state === 'menu')) return;  // let Space press the focused button
+        if (onButton) e.target.blur();                                              // stale focus (e.g. pause) must not eat jumps
         e.preventDefault(); if (free && !game.panel) game.jump();
       } else if (/^Digit[1-6]$/.test(e.code)) { if (free) game.selectSlot(+e.code.slice(5) - 1); }
-      else if (e.code === 'Enter' && game.state === 'menu' && free && !game.panel && !(e.target && e.target.tagName === 'BUTTON')) G.UI.play();
+      else if (e.code === 'Enter' && game.state === 'menu' && free && !game.panel && !onButton) G.UI.play();
       else if (e.code === 'Escape' || e.code === 'KeyP') G.UI.togglePause();
     });
     window.addEventListener('blur', cancelAim);
