@@ -581,7 +581,7 @@
     const e0 = this.enemies[0], tx = e0 && e0.rig.b.head ? e0.rig.head.getPosition().x : this.viewW * 0.7;
     const gl = this.sx(C.PLAYER_X + 1.1), gr = this.sx(tx - 0.9);
     const GH = this.GH, f = Math.max(10, Math.min(GH * 0.045, (gr - gl) / 8.2)), big = Math.max(17, GH * 0.058);
-    const ax = gl + 3.3 * f, ay = this.sy(C.TOWER_TOP + 2.3), ty = Math.max(H - GH * 0.8, this.sy(C.TOWER_TOP + 4.4));
+    const ax = Math.max(gl + 3.3 * f, (gl + gr) / 2 - 0.85 * f), ay = this.sy(C.TOWER_TOP + 2.3), ty = Math.max(H - GH * 0.8, this.sy(C.TOWER_TOP + 4.4));
     const cx = (this.sx(C.PLAYER_X) + this.sx(tx)) / 2;
     if (menuDemo) {
       if (!a.active) { this.drawHandDemo(ctx, ax, ay, f); this.label(ctx, 'DRAG BACK & RELEASE TO SHOOT', ax, ty, big * 0.8); }
